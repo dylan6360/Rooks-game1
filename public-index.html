@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Rooks — Realtime (P2P Links)</title>
+<style>
+  :root{--bg:#0b1020;--panel:#121a33;--muted:#97a2c0;--ink:#e8eeff;--accent:#5bd3ff;--ok:#55d37a;--warn:#ffb54d;--bad:#ff6b6b;--btn:#1c2852;--btn2:#27366f}
+  *{box-sizing:border-box} body{margin:0;background:linear-gradient(180deg,#0b1020,#090e1b 60%);color:var(--ink);font-family:system-ui,Segoe UI,Roboto,Inter,Arial}
+  header{padding:14px 16px;border-bottom:1px solid #1c254a;display:flex;gap:10px;align-items:center}
+  h1{margin:0;font-size:20px;font-weight:800} .tag{padding:3px 8px;border:1px solid #2a3a7a;border-radius:999px;color:var(--accent);font-size:12px}
+  .grow{flex:1}
+  main{display:grid;grid-template-columns:360px 1fr 360px;gap:14px;padding:14px}
+  @media(max-width:1280px){main{grid-template-columns:1fr}}
+  section,aside{background:var(--panel);border:1px solid #1c274e;border-radius:12px}
+  .col{padding:12px}
+  button,input,textarea,select{background:#142157;border:1px solid #2b3a7b;color:var(--ink);border-radius:10px;padding:8px 10px;font-weight:600}
+  button:hover{background:var(--btn2)} button.primary{background:linear-gradient(180deg,#2a79ff,#2356ff);border-color:#2a79ff}
+  button.good{background:linear-gradient(180deg,#1baa63,#139653);border-color:#1baa63}
+  button.warn{background:linear-gradient(180deg,#ffb54d,#e99823);color:#1b1300;border-color:#ffb54d}
+  button.ghost{background:transparent}
+  .small{padding:5px 8px;font-size:12px}
+  .status{padding:10px;border:1px dashed #2a3770;border-radius:12px;background:#0f183a;margin-bottom:10px}
+  .table{position:relative;min-height:720px;border:1px solid #1a244c;border-radius:16px;padding:16px;background:radial-gradient(1200px 480px at 50% 0%,#101a3a 0,#0f1733 55%,#0e152d 100%)}
+  .seat{position:absolute;width:38%;max-width:520px;min-height:72px;border:1px solid #26346e;background:#0f1838;border-radius:14px;padding:8px 10px;display:flex;gap:10px;align-items:center}
+  .sN{top:18px;left:31%} .sS{bottom:18px;left:31%}
+  .sW{left:18px;top:50%;transform:translateY(-50%);width:30%}
+  .sE{right:18px;top:50%;transform:translateY(-50%);width:30%}
+  .name{font-size:13px;color:#cfe0ff;min-width:120px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+  .hand{display:flex;gap:8px;flex-wrap:wrap}
+  .pile{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(2,90px);gap:10px}
+  .card{width:80px;height:108px;border-radius:10px;border:1px solid #3b4a90;background:#111a3a;padding:8px;display:flex;flex-direction:column;justify-content:space-between;
+        box-shadow:0 2px 0 #0008,0 0 0 1px #0003 inset;user-select:none}
+  .playable{outline:2px solid #41d0ff;box-shadow:0 0 0 2px #41d0ff66 inset,0 3px 10px #41d0ff33;cursor:pointer}
+  .dim{opacity:.45}
+  .pip{font-weight:800;font-size:16px} .suit{font-size:20px}
+  .joker{font-size:12px;color:#ffd76e;font-weight:800;letter-spacing:.4px} .back{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:#9fb4ff}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .divider{height:1px;background:#232f62;margin:10px 0}
+  .pill{padding:6px 10px;border-radius:999px;border:1px solid #3551b8;background:#12235a;font-weight:700}
+  .score-list{display:grid;gap:8px}
+  .score-row{display:flex;justify-content:space-between;align-items:center;padding:8px;border:1px solid #22306a;border-radius:10px;background:#0e1735}
+  .teamlabel{font-weight:700} .pts{font-weight:800}
+  .muted{color:var(--muted)}
+  #biddingPanel{background:#0f183a;border:1px solid #26346e;border-radius:12px;padding:10px}
+  #bidButtons{display:grid;grid-template-columns:repeat(5,minmax(56px,1fr));gap:6px}
+  @media(max-width:1280px){#bidButtons{grid-template-columns:repeat(4,minmax(56px,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rooks</h1><span class="tag">Realtime • P2P Links</span><span class="grow"></span>
+  <button id="hostBtn" class="good small">Host Game</button>
+  <button id="dealBtn" class="good small">Deal / Next Hand</button>
+  <button id="retryBtn" class="warn small">Retry Hand</button>
+  <button id="newBtn" class="primary small">New Game</button>
+</header>
+
+<main>
+  <!-- LEFT -->
+  <section class="col">
+    <h3 style="margin:6px 0">Your Info</h3>
+    <div class="row">
+      <input id="nameInput" placeholder="Your name" value="Player"/>
+      <input id="roomInput" placeholder="Room (e.g., Alpha)" value="Alpha"/>
+    </div>
+    <div class="muted" id="linkHint" style="font-size:12px;margin-top:4px"></div>
+
+    <div class="divider"></div>
+    <h3 style="margin:6px 0">Scoreboard</h3>
+    <div class="score-list">
+      <div class="score-row"><div class="teamlabel" id="team0label">North & South</div><div class="pts" id="team0">0</div></div>
+      <div class="score-row"><div class="teamlabel" id="team1label">East & West</div><div class="pts" id="team1">0</div></div>
+    </div>
+
+    <div class="divider"></div>
+    <h3 style="margin:6px 0">Bidding</h3>
+    <div id="biddingPanel">
+      <div class="muted" id="bidHint" style="font-size:12px;margin-bottom:6px">Waiting…</div>
+      <div class="row" style="align-items:flex-end;gap:8px;margin-bottom:8px">
+        <button class="small" id="passBtn">Pass</button>
+        <div class="row" style="gap:6px">
+          <input id="bidInput" type="number" min="100" max="200" step="5" value="100" style="width:90px"/>
+          <button class="small" id="bidBtn">Bid</button>
+        </div>
+      </div>
+      <div id="bidButtons"></div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="muted" style="font-size:12px">
+      Teams: <b>North+South</b> vs <b>East+West</b> • Bids: <b>100–200</b> by 5s. Three passes → last player wins (100 if no prior bid). Points: A=10, 10=10, 5=5, Joker=50.
+    </div>
+  </section>
+
+  <!-- CENTER -->
+  <section class="col">
+    <div class="status" id="status">Click <b>Host Game</b>. Then share seat links.</div>
+    <div class="table" id="table">
+      <div class="seat sN" id="seat0"><span class="name" id="name0">North</span><div class="hand"></div></div>
+      <div class="seat sE" id="seat1"><span class="name" id="name1">East</span><div class="hand"></div></div>
+      <div class="seat sS" id="seat2"><span class="name" id="name2">South</span><div class="hand"></div></div>
+      <div class="seat sW" id="seat3"><span class="name" id="name3">West</span><div class="hand"></div></div>
+      <div class="pile" id="pile"></div>
+    </div>
+
+    <div class="row" id="hud" style="margin-top:8px">
+      <div id="trumpPill" class="pill" style="display:none">Trump: —</div>
+      <div id="dealerChip" class="pill">Dealer: —</div>
+      <div id="bidChip" class="pill">Bid: —</div>
+
+      <div id="discardUI" class="row" style="display:none">
+        <div class="muted">Discard two <b>non-point</b> cards, then Confirm.</div>
+        <button class="small" id="discardConfirm">Confirm</button>
+        <div class="muted" id="discardCount"></div>
+      </div>
+
+      <div id="chooseTrumpUI" class="row" style="display:none">
+        <div class="muted">Choose trump:</div>
+        <button class="small" data-suit="♠">♠</button>
+        <button class="small" data-suit="♥">♥</button>
+        <button class="small" data-suit="♦">♦</button>
+        <button class="small" data-suit="♣">♣</button>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:8px">
+      <button id="copyN" class="small">Copy North link</button>
+      <button id="copyE" class="small">Copy East link</button>
+      <button id="copyS" class="small">Copy South link</button>
+      <button id="copyW" class="small">Copy West link</button>
+    </div>
+  </section>
+
+  <!-- RIGHT -->
+  <aside class="col">
+    <h3 style="margin:6px 0">Log</h3>
+    <div id="log" class="muted" style="max-height:540px;overflow:auto;font-size:12px;line-height:1.35;border-top:1px solid #1f2b5d;padding-top:6px"></div>
+  </aside>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+/* ===== Config & helpers ===== */
+const SIGNAL_URL = location.origin; // connects back to your server automatically
+const STUN = [{ urls: 'stun:stun.l.google.com:19302' }]; // public STUN for WebRTC
+const $=id=>document.getElementById(id);
+const logEl=$('log'); function logLine(t){ const d=document.createElement('div'); d.innerHTML=t; logEl.prepend(d); }
+function suitColor(s){ return (s==="♥"||s==="♦")? "color:#ffb4c7": ""; }
+function cardEl(card,{clickable=false,dim=false}={}){
+  const d=document.createElement('div'); d.className='card' + (clickable?' playable':'') + (dim?' dim':'');
+  if(card.rank==='?'){ d.innerHTML=`<div class="back">🂠</div>`; return d; }
+  if(card.rank==='X'){ d.innerHTML=`<div class="joker">JOKER</div><div class="pip">50</div><div class="joker">WILD</div>`; }
+  else d.innerHTML=`<div class="pip" style="${suitColor(card.suit)}">${card.rank}</div><div class="suit" style="${suitColor(card.suit)}">${card.suit}</div><div class="pip" style="${suitColor(card.suit)}">${card.rank}</div>`;
+  return d;
+}
+function clear(el){ while(el.firstChild) el.removeChild(el.firstChild); }
+
+/* ===== Rules / Engine ===== */
+const SUITS=["♠","♥","♦","♣"];
+const RANKS=["A","K","Q","J","X","10","9","8","7","6","5"];
+const RANK_VAL=Object.fromEntries(RANKS.map((r,i)=>[r,100-i]));
+const POINTS={A:10,"10":10,"5":5,X:50};
+const ALLOWED_BIDS = Array.from({length:21}, (_,i)=>100+i*5);
+const teamOf = seat => seat%2;
+
+function buildDeck(){ const d=[]; for(const s of SUITS){ for(const r of ["A","K","Q","J","10","9","8","7","6","5"]) d.push({suit:s,rank:r,id:`${r}${s}`}); } d.push({suit:null,rank:"X",id:"Joker1"}); d.push({suit:null,rank:"X",id:"Joker2"}); return d; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* Winner of trick with bidder-team Joker taking precedence in Joker vs Joker */
+function winnerOfTrick(trick, trump, ledSuit, bidTeam){
+  const isTrump = c => c.rank === "X" || (trump && c.suit === trump);
+  let best = trick[0];
+  for (const t of trick.slice(1)) {
+    const a = best.card, b = t.card;
+    const aT = isTrump(a), bT = isTrump(b);
+    if (bT && !aT) { best = t; continue; }
+    if (bT && aT) {
+      if (a.rank === "X" && b.rank === "X") {
+        const aTeam = best.pid % 2, bTeam = t.pid % 2;
+        if (bTeam === bidTeam && aTeam !== bidTeam) { best = t; }
+        continue;
+      }
+      const va = (a.rank === "X") ? 96 : RANK_VAL[a.rank];
+      const vb = (b.rank === "X") ? 96 : RANK_VAL[b.rank];
+      if (vb > va) best = t; continue;
+    }
+    if (!bT && !aT) {
+      const aF = ledSuit && a.rank !== "X" && a.suit === ledSuit;
+      const bF = ledSuit && b.rank !== "X" && b.suit === ledSuit;
+      if (bF && !aF) { best = t; continue; }
+      if (bF && aF && RANK_VAL[b.rank] > RANK_VAL[a.rank]) best = t;
+    }
+  }
+  return best.pid;
+}
+
+/* ===== Networking (Socket.IO + WebRTC) ===== */
+const role={host:false};
+let roomId='Alpha', mySeat=null, myName='Player';
+let socket=null, clientDC=null;
+const peers=new Map(); // seat -> {pc,dc,name}
+
+const game = {
+  players:[null,null,null,null],
+  dealer:0, teamScore:[0,0],
+  phase:'lobby',
+  deck:[], kitty:[], hands:[[],[],[],[]],
+  bidder:null, highBid:null, passed:[false,false,false,false],
+  trump:null, needsTrumpChoice:false, leader:0, turn:0, ledSuit:null, trick:[],
+  pilePoints:[0,0,0,0],
+  originalDeal:null
+};
+
+function publicStateFor(viewSeat){
+  const obHands = game.hands.map((h,i)=> i===viewSeat ? h : h.map(()=>({id:'?',rank:'?',suit:null})));
+  return {
+    phase:game.phase, dealer:game.dealer, teamScore:game.teamScore,
+    players: game.players?.map(p=> p?({name:p.name, seat:p.seat}):null),
+    you:viewSeat, bidder:game.bidder, highBid:game.highBid, passed:game.passed,
+    trump:game.trump, leader:game.leader, turn:game.turn, ledSuit:game.ledSuit,
+    trick:game.trick, kittyCount:game.kitty.length, hands:obHands,
+    pilePoints:game.pilePoints, needsTrumpChoice:game.needsTrumpChoice
+  };
+}
+function broadcastState(){
+  for(const [seat, rec] of peers){
+    if(rec.dc?.readyState==='open'){
+      rec.dc.send(JSON.stringify({type:'state', state: publicStateFor(seat)}));
+    }
+  }
+  renderState(publicStateFor(mySeat??-1));
+}
+function pushStatus(text){
+  if(text){
+    for(const [,rec] of peers) if(rec.dc?.readyState==='open') rec.dc.send(JSON.stringify({type:'toast', text}));
+    $('status').innerHTML = text;
+  } else broadcastState();
+}
+
+/* Host creates a connection per seat */
+async function hostSetupSeat(seat){
+  const pc = new RTCPeerConnection({ iceServers: STUN });
+  const dc = pc.createDataChannel('rooks',{ordered:true});
+  const rec = { pc, dc, name:null };
+  peers.set(seat, rec);
+
+  dc.onopen=()=>{ if(!game.players[seat]) game.players[seat]={id:'p'+seat,name:'Player',seat}; broadcastState(); };
+  dc.onmessage=(ev)=> onClientMessage(seat, ev.data);
+  pc.onicecandidate = (e)=>{ if(e.candidate) socket.emit('signal-ice', { room: roomId, seat, from:'host', candidate: e.candidate }); };
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  socket.emit('signal-offer', { room: roomId, seat, sdp: pc.localDescription.sdp });
+}
+
+/* Client accepts offer and answers */
+async function clientAcceptOffer(seat, sdp){
+  mySeat = seat;
+  const pc = new RTCPeerConnection({ iceServers: STUN });
+  pc.ondatachannel = (ev)=>{
+    const dc = ev.channel;
+    dc.onopen=()=>{ dc.send(JSON.stringify({type:'hello', name: myName, seat: mySeat})); };
+    dc.onmessage=(e)=> onHostMessage(e.data);
+    clientDC = dc;
+  };
+  pc.onicecandidate = (e)=>{ if(e.candidate) socket.emit('signal-ice', { room: roomId, seat, from:'client', candidate: e.candidate }); };
+  await pc.setRemoteDescription({ type:'offer', sdp });
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  socket.emit('signal-answer', { room: roomId, seat, sdp: pc.localDescription.sdp });
+}
+
+function onClientMessage(seat, raw){
+  let msg; try{ msg=JSON.parse(raw);}catch{return;}
+  if(msg.type==='hello'){
+    game.players[seat] = { id:'p'+seat, name: msg.name || 'Player', seat };
+    updateTeamLabels(); pushStatus(); return;
+  }
+  if(msg.type==='intent') handleIntentFrom(seat, msg.action, msg.payload);
+}
+function onHostMessage(raw){
+  let msg; try{ msg=JSON.parse(raw);}catch{return;}
+  if(msg.type==='state') renderState(msg.state);
+  else if(msg.type==='toast') $('status').innerHTML = msg.text;
+}
+
+/* ===== Engine helpers ===== */
+function buildAndDeal(){
+  game.phase='bidding';
+  game.deck=shuffle(buildDeck());
+  game.hands=[[],[],[],[]]; game.kitty=[]; game.trick=[]; game.ledSuit=null;
+  game.bidder=null; game.highBid=null; game.passed=[false,false,false,false];
+  game.trump=null; game.needsTrumpChoice=false; game.pilePoints=[0,0,0,0];
+  game.leader=(game.dealer+1)%4; game.turn=game.leader;
+  for(let i=0;i<10;i++){ for(let p=0;p<4;p++) game.hands[p].push(game.deck.pop()); }
+  game.kitty.push(game.deck.pop(), game.deck.pop());
+  game.originalDeal={ hands:clone(game.hands), kitty:clone(game.kitty), dealer:game.dealer };
+}
+function trickPoints(trick){ return trick.reduce((s,t)=> s+(POINTS[t.card.rank]||0),0); }
+function scoreHand(){
+  const teamPts=[0,0]; for(let i=0;i<4;i++) teamPts[i%2]+=game.pilePoints[i];
+  const bidTeam=teamOf(game.bidder), defTeam=1-bidTeam;
+  const bid=game.highBid; const success=teamPts[bidTeam] >= bid; const sweep=teamPts[bidTeam]===200;
+  if(success) game.teamScore[bidTeam]+=bid; else game.teamScore[bidTeam]-=bid;
+  game.teamScore[defTeam]+=teamPts[defTeam];
+  let winner=null; if(sweep && game.teamScore[bidTeam]>0) winner=bidTeam;
+  if(!winner){ if(game.teamScore[0]>=500) winner=0; else if(game.teamScore[1]>=500) winner=1; }
+  game.phase = (winner!=null)? 'game_over' : 'between_hands';
+}
+function minNextBid(){ if(game.highBid==null) return 100; const n = game.highBid+5; return n>200 ? 200 : n; }
+
+function handleIntentFrom(seat, action, payload){
+  if(action==='pass' || action==='bid'){
+    if(game.phase!=='bidding' || game.turn!==seat) return;
+
+    if(action==='pass'){ game.passed[seat]=true; logLine(`<i>${nameFor(seat)} passes.</i>`); }
+    else{
+      const v = +payload.amount, min = minNextBid();
+      const legal = ALLOWED_BIDS.includes(v) && v>=min && v<=200;
+      if(!legal) return;
+      game.highBid=v; game.bidder=seat; logLine(`<b>${nameFor(seat)}</b> bids <b>${v}</b>.`);
+    }
+
+    const active = [0,1,2,3].filter(i=>!game.passed[i]);
+    if(active.length===1){
+      const winnerSeat = active[0];
+      if(game.highBid==null){ game.highBid=100; game.bidder=winnerSeat; logLine(`<i>Three passes — ${nameFor(winnerSeat)} takes 100.</i>`); }
+      game.hands[game.bidder].push(...game.kitty); game.kitty=[];
+      game.phase='discard'; game.turn=game.bidder; game.leader=game.bidder;
+      pushStatus(`${nameFor(game.bidder)} takes kitty. Discard two non-point cards.`);
+      return broadcastState();
+    }
+    for(let i=0;i<4;i++){ game.turn=(game.turn+1)%4; if(!game.passed[game.turn]) break; }
+    return broadcastState();
+  }
+
+  if(action==='discard'){
+    if(game.phase!=='discard' || seat!==game.bidder) return;
+    const ids = payload.cardIds||[]; if(ids.length!==2) return;
+    const hand=game.hands[seat];
+    const get=id=>hand.find(c=>c.id===id);
+    const cards = ids.map(get); if(cards.some(c=>!c)) return;
+    if(cards.some(c=> (POINTS[c.rank]||0)>0 )) return; // must be non-point
+    game.hands[seat]=hand.filter(c=>!ids.includes(c.id));
+    game.kitty=[]; game.phase='play'; game.turn=game.leader; game.ledSuit=null; game.trick=[];
+    return broadcastState();
+  }
+
+  if(action==='chooseTrump'){
+    if(game.phase!=='play' || !game.needsTrumpChoice || seat!==game.leader) return;
+    const s = payload.suit; if(!SUITS.includes(s)) return;
+    game.trump=s; game.needsTrumpChoice=false;
+    return broadcastState();
+  }
+
+  if(action==='play'){
+    if(game.phase!=='play' || seat!==game.turn || game.needsTrumpChoice) return;
+    const id = payload.cardId;
+    const hand=game.hands[seat]; const idx=hand.findIndex(c=>c.id===id);
+    if(idx<0) return; const c = hand[idx];
+
+    const leaderFirst = (game.trick.length===0 && seat===game.leader && !game.trump);
+    if(leaderFirst && c.rank!=="X") game.trump=c.suit;
+
+    if(game.trick.length>0){
+      const led=game.trick[0].card; const ledSuit = led.rank==="X"? null : led.suit;
+      if(ledSuit){
+        const mustFollow = hand.some(x=>x.rank!=="X" && x.suit===ledSuit);
+        const follows = c.rank!=="X" && c.suit===ledSuit;
+        if(mustFollow && !follows) return;
+      }
+    }
+
+    hand.splice(idx,1);
+    game.trick.push({pid:seat, card:c});
+    if(game.trick.length===1){
+      game.ledSuit = (c.rank==="X")? null : c.suit;
+      if(leaderFirst && c.rank==="X"){ game.needsTrumpChoice=true; return broadcastState(); }
+    }
+
+    if(game.trick.length===4){
+      const win = winnerOfTrick(game.trick, game.trump, game.ledSuit, teamOf(game.bidder));
+      const pts = trickPoints(game.trick);
+      game.pilePoints[win]+=pts;
+      game.leader=win; game.turn=win; game.trick=[]; game.ledSuit=null;
+      if(game.hands.flat().length===0){
+        scoreHand();
+        if(game.phase==='between_hands'){ game.dealer=(game.dealer+1)%4; }
+      }
+    }else{ game.turn=(game.turn+1)%4; }
+    return broadcastState();
+  }
+}
+function nameFor(seat){ return game.players[seat]?.name || ['North','East','South','West'][seat]; }
+
+/* ===== UI: team labels & bidding panel ===== */
+function updateTeamLabels(){
+  const n = game.players[0]?.name || 'North';
+  const e = game.players[1]?.name || 'East';
+  const s = game.players[2]?.name || 'South';
+  const w = game.players[3]?.name || 'West';
+  $('team0label').textContent = `${n} & ${s}`;
+  $('team1label').textContent = `${e} & ${w}`;
+}
+
+function renderBiddingUI(st){
+  const panel=$('biddingPanel'), btns=$('bidButtons'), input=$('bidInput'), bidBtn=$('bidBtn'), passBtn=$('passBtn'), hint=$('bidHint');
+  if(st.phase!=='bidding'){ panel.style.opacity=.6; btns.innerHTML=''; hint.textContent='Not bidding right now.'; bidBtn.disabled=true; passBtn.disabled=true; input.disabled=true; return; }
+  panel.style.opacity=1;
+  const yourTurn = st.turn===st.you;
+  const min = st.highBid==null ? 100 : Math.min(200, st.highBid+5);
+  input.min=100; input.max=200; input.step=5; if((+input.value||0) < min) input.value=min;
+
+  btns.innerHTML='';
+  for(const v of ALLOWED_BIDS){
+    const b=document.createElement('button'); b.className='small'; b.textContent=String(v);
+    b.disabled = v<min || !yourTurn;
+    b.title = v<min ? `Must be ≥ ${min}` : (yourTurn ? `Bid ${v}` : `Wait your turn`);
+    b.onclick=()=> yourTurn && v>=min && sendIntent('bid',{amount:v});
+    btns.appendChild(b);
+  }
+  bidBtn.disabled = !yourTurn; passBtn.disabled = !yourTurn; input.disabled = !yourTurn;
+  bidBtn.onclick = ()=>{ if(!yourTurn) return; const v=parseInt(input.value,10); if(Number.isFinite(v) && v%5===0 && v>=min && v<=200) sendIntent('bid',{amount:v}); };
+  passBtn.onclick = ()=> yourTurn && sendIntent('pass',{});
+  hint.textContent = yourTurn ? `Your turn — minimum ${min}.` : `Waiting for ${['North','East','South','West'][st.turn]}… (min ${min})`;
+}
+
+/* ===== Intents ===== */
+function sendIntent(action,payload={}){
+  if(role.host){ if(mySeat!=null) handleIntentFrom(mySeat, action, payload), broadcastState(); }
+  else if(clientDC && clientDC.readyState==='open'){ clientDC.send(JSON.stringify({type:'intent', action, payload})); }
+}
+
+const selectedDiscards = new Set();
+$('discardConfirm').onclick = ()=>{
+  if(selectedDiscards.size!==2) return;
+  sendIntent('discard',{cardIds:Array.from(selectedDiscards)});
+  selectedDiscards.clear();
+};
+document.querySelectorAll('#chooseTrumpUI [data-suit]').forEach(b=> b.onclick=()=> sendIntent('chooseTrump',{suit:b.dataset.suit}));
+
+/* ===== Render ===== */
+const seatEls=[0,1,2,3].map(i=>document.getElementById('seat'+i));
+const handEls=seatEls.map(el=>el.querySelector('.hand'));
+const pileEl=document.getElementById('pile');
+
+function renderState(st){
+  if(!st) return;
+  $('team0').textContent = st.teamScore?.[0] ?? 0;
+  $('team1').textContent = st.teamScore?.[1] ?? 0;
+  $('dealerChip').textContent = `Dealer: ${['N','E','S','W'][st.dealer]}`;
+  $('bidChip').textContent = `Bid: ${st.highBid==null?'—': st.highBid+' by '+['N','E','S','W'][st.bidder]}`;
+  if(st.trump){ $('trumpPill').style.display='inline-block'; $('trumpPill').textContent=`Trump: ${st.trump}`; } else $('trumpPill').style.display='none';
+
+  let s=`Phase: ${st.phase}. `;
+  if(st.phase==='bidding') s+=`Turn: ${['N','E','S','W'][st.turn]} to bid.`;
+  if(st.phase==='discard') s+=`Bidder ${['N','E','S','W'][st.bidder]} discards.`;
+  if(st.phase==='play'){ if(st.needsTrumpChoice) s+='Leader must choose trump. '; s+=`Turn: ${['N','E','S','W'][st.turn]} to play.`; }
+  if(st.phase==='between_hands') s+='Hand done. Deal / Next Hand.';
+  if(st.phase==='game_over') s+='Game over! New Game to restart.';
+  $('status').innerHTML = s;
+
+  // Names on seats
+  st.players.forEach((p,i)=>{
+    const nameSpan = document.getElementById('name'+i);
+    nameSpan.textContent = p ? `${['North','East','South','West'][i]} — ${p.name}` : `${['North','East','South','West'][i]} (open)`;
+  });
+  updateTeamLabels();
+
+  // Hands
+  for(let i=0;i<4;i++){
+    clear(handEls[i]);
+    const isMe = (i===st.you);
+    (st.hands[i]||[]).forEach(card=>{
+      const clickable = (st.phase==='play' && st.turn===st.you && !st.needsTrumpChoice && card.rank!=='?');
+      const el=cardEl(card,{clickable});
+      if(clickable) el.addEventListener('click', ()=> sendIntent('play',{cardId:card.id}));
+      if(isMe && st.phase==='discard' && st.you===st.bidder && card.rank!=='?'){
+        el.classList.add('playable');
+        el.addEventListener('click', ()=>{
+          if(selectedDiscards.has(card.id)){ selectedDiscards.delete(card.id); el.classList.remove('dim'); }
+          else{ if(selectedDiscards.size>=2) return; selectedDiscards.add(card.id); el.classList.add('dim'); }
+          $('discardCount').textContent=`Selected ${selectedDiscards.size}/2`;
+        });
+      }
+      handEls[i].appendChild(el);
+    });
+  }
+  clear(pileEl); (st.trick||[]).forEach(t=> pileEl.appendChild(cardEl(t.card)));
+  renderBiddingUI(st);
+
+  // Contextual UIs
+  const dUI=$('discardUI');
+  if(st.phase==='discard' && st.you===st.bidder){ dUI.style.display='flex'; } else { dUI.style.display='none'; selectedDiscards.clear(); $('discardCount').textContent='';}
+  const cUI=$('chooseTrumpUI');
+  if(st.phase==='play' && st.needsTrumpChoice && st.you===st.leader) cUI.style.display='flex'; else cUI.style.display='none';
+}
+
+/* ===== Connect: Host / Client ===== */
+let socketBound=false;
+function connectHost(){
+  if(socketBound) return; socketBound=true;
+  role.host=true;
+  roomId = $('roomInput').value.trim() || 'Alpha';
+  myName = $('nameInput').value.trim() || 'Host';
+
+  socket = io(SIGNAL_URL, { transports:['websocket'] });
+  socket.on('connect', ()=>{
+    socket.emit('join', { room: roomId, role:'host' });
+    $('status').innerHTML = `Hosting room <b>${roomId}</b>. Copy seat links below.`;
+    const base = new URL(location.href); base.search='';
+    $('linkHint').textContent = `Seat links → ${base}?room=${encodeURIComponent(roomId)}&seat=0|1|2|3`;
+  });
+  socket.on('client-ready', ({ seat })=> hostSetupSeat(seat));
+  socket.on('client-left', ({ seat })=> { peers.get(seat)?.pc.close(); peers.delete(seat); });
+
+  socket.on('signal-answer', async ({ seat, sdp })=>{
+    const rec = peers.get(seat); if(!rec) return;
+    await rec.pc.setRemoteDescription({ type:'answer', sdp });
+  });
+  socket.on('signal-ice', async ({ seat, candidate })=>{
+    const rec = peers.get(seat); if(!rec) return;
+    try{ await rec.pc.addIceCandidate(candidate); }catch{}
+  });
+
+  // Auto-seat host to first open seat
+  const firstOpen=[0,1,2,3].find(i=>!game.players[i]) ?? 0;
+  mySeat = firstOpen;
+  game.players[mySeat] = { id:'host', name: myName, seat: mySeat };
+  updateTeamLabels(); broadcastState();
+
+  // Quick link buttons
+  [['copyN',0],['copyE',1],['copyS',2],['copyW',3]].forEach(([btnId,seat])=>{
+    $(btnId).onclick = ()=>{
+      const u=new URL(location.href); u.searchParams.set('room',roomId); u.searchParams.set('seat',String(seat));
+      navigator.clipboard?.writeText(u.toString());
+      $('status').innerHTML = `Copied ${['North','East','South','West'][seat]} link!`;
+    };
+  });
+}
+
+function connectClient(){
+  if(socketBound) return; socketBound=true;
+  role.host=false;
+  const params = new URLSearchParams(location.search);
+  roomId = params.get('room') || 'Alpha';
+  mySeat = parseInt(params.get('seat')||'0',10);
+  myName = $('nameInput').value.trim() || 'Player';
+
+  socket = io(SIGNAL_URL, { transports:['websocket'] });
+  socket.on('connect', ()=>{
+    socket.emit('join', { room: roomId, role: 'client', seat: mySeat });
+    $('status').innerHTML = `Joining room <b>${roomId}</b> as <b>${['North','East','South','West'][mySeat]}</b>…`;
+  });
+  socket.on('host-present', ()=> $('status').innerHTML = 'Host found. Pairing…');
+  socket.on('signal-offer', async ({ seat, sdp })=>{
+    if(seat!==mySeat) return;
+    await clientAcceptOffer(seat, sdp);
+  });
+  socket.on('signal-ice', async ({ seat, candidate })=>{
+    if(seat!==mySeat) return;
+    // ICE handled by RTCPeerConnection
+  });
+}
+
+/* Buttons */
+$('hostBtn').onclick = connectHost;
+$('dealBtn').onclick = ()=>{
+  if(!role.host) return;
+  if(mySeat==null){
+    const firstOpen=[0,1,2,3].find(i=>!game.players[i]) ?? 0;
+    mySeat = firstOpen;
+    const nm = $('nameInput').value.trim()||'Host';
+    game.players[mySeat]={id:'host', name:nm, seat:mySeat};
+  }
+  buildAndDeal(); updateTeamLabels(); broadcastState();
+  $('status').innerHTML = `Dealt a new hand. ${nameFor(game.leader)} starts bidding.`;
+};
+$('retryBtn').onclick = ()=>{
+  if(!role.host || !game.originalDeal) return;
+  const o=game.originalDeal;
+  game.phase='bidding'; game.hands=clone(o.hands); game.kitty=clone(o.kitty); game.dealer=o.dealer;
+  game.bidder=null; game.highBid=null; game.passed=[false,false,false,false];
+  game.trump=null; game.needsTrumpChoice=false; game.leader=(game.dealer+1)%4; game.turn=game.leader; game.ledSuit=null; game.trick=[];
+  game.pilePoints=[0,0,0,0];
+  updateTeamLabels(); broadcastState(); $('status').innerHTML = `Hand restarted. ${nameFor(game.leader)} starts bidding.`;
+};
+$('newBtn').onclick = ()=>{
+  if(!role.host) return;
+  game.teamScore=[0,0]; game.dealer=(game.dealer+1)%4; buildAndDeal(); updateTeamLabels(); broadcastState();
+  $('status').innerHTML = `New game. ${nameFor(game.leader)} starts bidding.`;
+};
+
+/* Auto-join client if ?seat present */
+(function autoJoinOrHost(){
+  const params = new URLSearchParams(location.search);
+  if(params.has('seat')) connectClient();
+})();
+</script>
+</body>
+</html>
